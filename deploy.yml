@@ -1,0 +1,19 @@
+- hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Generate the database password once
+      ansible.builtin.shell: umask 077 && openssl rand -hex 32 >secret
+      args:
+        creates: secret
+    - name: Reconcile services
+      ansible.builtin.command: docker compose up -d --wait --build
+      register: result
+      changed_when: "'Started' in result.stderr"
+    - name: Check database through reverse proxy
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ lookup('env', 'PORT') | default('18080', true) }}/ready"
+      register: health
+      until: health.status == 200
+      retries: 12
+      delay: 2
